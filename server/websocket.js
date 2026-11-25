@@ -11,6 +11,7 @@
 const { WebSocketServer } = require("ws");
 const router = require("./router");
 const metrics = require("./metrics");
+const { validateMessage } = require("./validate");
 
 function startWebSocket(httpServer) {
   // Attach to the existing HTTP server, so WebSocket uses the same port (3000).
@@ -43,15 +44,20 @@ function startWebSocket(httpServer) {
         return;
       }
 
-      // 2. Handle the message according to its "type".
+      // 2. Check the message is complete and correct (rules in validate.js).
+      const problem = validateMessage(msg, client.username);
+      if (problem) {
+        client.send({ type: "error", reason: problem });
+        return; // stop here: bad messages are never delivered
+      }
+
+      // 3. Handle the message according to its "type".
       if (msg.type === "hello") {
         client.username = msg.from;
         router.addClient(client);
         console.log(`[WS] ${client.username} joined`);
       } else if (msg.type === "chat") {
         router.deliver(msg);
-      } else {
-        client.send({ type: "error", reason: `unknown type: ${msg.type}` });
       }
     });
 
