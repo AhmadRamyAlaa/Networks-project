@@ -9,6 +9,7 @@ Each WebSocket frame contains **one JSON object** with a `type` field.
 |---------|------------------|-------------------------------------------|------------------------------|
 | `hello` | phone → server   | `from`                                    | "I am this user"             |
 | `chat`  | both directions  | `id`, `from`, `to`, `body`, `sentAt`      | A chat message               |
+| `presence` | server → phone | `online` (list of names)               | Who is online right now      |
 | `error` | server → phone   | `reason`                                  | The server rejected something |
 
 Example `chat`:
