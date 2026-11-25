@@ -32,6 +32,12 @@ function startWebSocket(httpServer) {
       },
     };
 
+    // Heartbeat: this phone is alive now. Every "pong" answer marks it alive again.
+    socket.isAlive = true;
+    socket.on("pong", () => {
+      socket.isAlive = true;
+    });
+
     socket.on("message", (data) => {
       metrics.messageReceived(data.length);
 
@@ -72,8 +78,24 @@ function startWebSocket(httpServer) {
     socket.on("error", (err) => console.log(`[WS] socket error: ${err.message}`));
   });
 
-  // TODO (Member 1): heartbeat ping/pong every ~30s to detect phones that vanished
-  //                  without closing the socket properly.
+  // Heartbeat: every 30 seconds, ping every phone.
+  // If a phone did NOT answer the previous ping, it vanished (Wi-Fi lost,
+  // battery died...) without closing properly, so we drop it.
+  const HEARTBEAT_MS = 30000;
+  const timer = setInterval(() => {
+    for (const socket of wss.clients) {
+      if (!socket.isAlive) {
+        console.log("[WS] no answer to ping, dropping dead connection");
+        socket.terminate(); // triggers the "close" event above, which cleans up
+        continue;
+      }
+      socket.isAlive = false; // must answer with "pong" before the next check
+      socket.ping();
+    }
+  }, HEARTBEAT_MS);
+
+  // Stop the timer if the WebSocket server ever shuts down.
+  wss.on("close", () => clearInterval(timer));
 }
 
 module.exports = { startWebSocket };
