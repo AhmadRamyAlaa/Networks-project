@@ -1,0 +1,73 @@
+/**
+ * server/websocket.js — PROTOCOL A: WebSocket + JSON messages.
+ * Owner: Member 1
+ *
+ * A WebSocket is a TCP connection that stays OPEN, so the server can push
+ * messages to the phone at any moment (no need for the phone to ask).
+ *
+ * Every message is a JSON text frame, see docs/protocol.md for the format.
+ */
+
+const { WebSocketServer } = require("ws");
+const router = require("./router");
+const metrics = require("./metrics");
+
+function startWebSocket(httpServer) {
+  // Attach to the existing HTTP server, so WebSocket uses the same port (3000).
+  const wss = new WebSocketServer({ server: httpServer });
+
+  wss.on("connection", (socket, req) => {
+    const ip = req.socket.remoteAddress;
+    console.log(`[WS] phone connected from ${ip}`);
+    metrics.connectionOpened("ws");
+
+    // Each connected phone becomes a "client" object the router can send to.
+    const client = {
+      protocol: "ws",
+      username: null, // filled in when the phone sends a "hello" message
+      send: (msg) => {
+        // Only send if the socket is still open (avoids crashing on a dead phone).
+        if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(msg));
+      },
+    };
+
+    socket.on("message", (data) => {
+      metrics.messageReceived(data.length);
+
+      // 1. Decode: text -> JavaScript object. Bad JSON must NOT crash the server.
+      let msg;
+      try {
+        msg = JSON.parse(data.toString());
+      } catch {
+        client.send({ type: "error", reason: "invalid JSON" });
+        return;
+      }
+
+      // 2. Handle the message according to its "type".
+      if (msg.type === "hello") {
+        client.username = msg.from;
+        router.addClient(client);
+        console.log(`[WS] ${client.username} joined`);
+      } else if (msg.type === "chat") {
+        router.deliver(msg);
+      } else {
+        client.send({ type: "error", reason: `unknown type: ${msg.type}` });
+      }
+    });
+
+    // Phone closed the page / lost Wi-Fi: clean up ONLY this client.
+    // Other phones keep working (grading point: "gracefully handles closed sockets").
+    socket.on("close", () => {
+      console.log(`[WS] ${client.username || ip} disconnected`);
+      router.removeClient(client);
+      metrics.connectionClosed("ws");
+    });
+
+    socket.on("error", (err) => console.log(`[WS] socket error: ${err.message}`));
+  });
+
+  // TODO (Member 1): heartbeat ping/pong every ~30s to detect phones that vanished
+  //                  without closing the socket properly.
+}
+
+module.exports = { startWebSocket };

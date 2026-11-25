@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<!--
+  client/index.html — the chat page the phones open.
+  Owner: Member 3
+-->
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <!-- makes the page fit phone screens -->
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CSEN 503 Chat</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Screen 1: choose a name -->
+  <section id="login-screen">
+    <h1>CSEN 503 Chat</h1>
+    <input id="name-input" placeholder="Your name" autocomplete="off">
+    <button id="join-btn">Join</button>
+  </section>
+
+  <!-- Screen 2: the chat -->
+  <section id="chat-screen" hidden>
+    <header>
+      <span id="me"></span>
+      <span id="status">connecting…</span>
+    </header>
+    <div id="log"></div>
+    <form id="send-form">
+      <input id="msg-input" placeholder="Message" autocomplete="off">
+      <button>Send</button>
+    </form>
+  </section>
+
+  <script src="app.js"></script>
+</body>
+</html>

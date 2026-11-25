@@ -1,0 +1,13 @@
+{
+  "name": "csen503-chat",
+  "version": "0.1.0",
+  "description": "CSEN 503 - Real-time client-server messaging system",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "ws": "^8.18.0"
+  }
+}
