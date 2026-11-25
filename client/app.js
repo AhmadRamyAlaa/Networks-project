@@ -34,7 +34,11 @@ function connect() {
   socket.onmessage = (event) => {
     const msg = JSON.parse(event.data);
     if (msg.type === "chat") showMessage(msg);
-    if (msg.type === "error") console.warn("server error:", msg.reason);
+    if (msg.type === "presence") setStatus("online: " + msg.online.join(", "));
+    if (msg.type === "error") {
+      console.warn("server error:", msg.reason);
+      setStatus("⚠️ " + msg.reason); // show it on screen too, so problems are visible
+    }
   };
 
   socket.onclose = () => {
