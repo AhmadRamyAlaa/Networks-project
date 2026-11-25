@@ -32,8 +32,15 @@ function deliver(msg) {
   msg.serverTime = Date.now(); // when the server received it (useful for latency)
 
   for (const client of clients) {
-    client.send(msg);
-    metrics.messageSent();
+    // Decide if this client should receive the message:
+    const isForEveryone = msg.to === "all";            // public message
+    const isReceiver    = client.username === msg.to;  // the person it was sent to
+    const isSender      = client.username === msg.from; // sender sees their own message
+
+    if (isForEveryone || isReceiver || isSender) {
+      client.send(msg);
+      metrics.messageSent();
+    }
   }
 }
 
