@@ -32,6 +32,6 @@ docs/
 | Member | Role |
 |--------|------|
 | Member 1 — Ahmad Ramy | Server core + Protocol A (WebSocket) |
-| Member 2 — _name_ | Protocol B (HTTP + SSE) + reliability (no loss / no duplicates) |
+| Member 2 — Reem abdo | Protocol B (HTTP + SSE) + reliability (no loss / no duplicates) |
 | Member 3 — _name_ | Client web app (UI) |
 | Member 4 — _name_ | Database, login, group chat, metrics |
