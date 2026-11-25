@@ -8,6 +8,8 @@
 
 let socket = null;
 let myName = "";
+let lastSeq = 0;            // highest message number we have (sent in "hello" for sync)
+const shownIds = new Set(); // ids already on screen, so a message is never shown twice
 
 const $ = (id) => document.getElementById(id);
 
@@ -28,12 +30,16 @@ function connect() {
 
   socket.onopen = () => {
     setStatus("online");
-    socket.send(JSON.stringify({ type: "hello", from: myName }));
+    socket.send(JSON.stringify({ type: "hello", from: myName, lastSeq }));
   };
 
   socket.onmessage = (event) => {
     const msg = JSON.parse(event.data);
-    if (msg.type === "chat") showMessage(msg);
+    if (msg.type === "chat" && !shownIds.has(msg.id)) {
+      shownIds.add(msg.id);
+      lastSeq = Math.max(lastSeq, msg.seq || 0);
+      showMessage(msg);
+    }
     if (msg.type === "presence") setStatus("online: " + msg.online.join(", "));
     if (msg.type === "error") {
       console.warn("server error:", msg.reason);

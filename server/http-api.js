@@ -14,7 +14,8 @@
 
 const router = require("./router");
 const metrics = require("./metrics");
-const { validateMessage } = require("./validate");
+const { validateMessage, isSeq } = require("./validate");
+const store = require("./store");
 
 const KEEP_ALIVE_MS = 25000; // send a tiny comment every 25s so the stream stays open
 
@@ -34,6 +35,16 @@ function registerHttpApi(app) {
     const problem = validateMessage({ type: "hello", from: username }, null);
     if (problem) return res.status(400).json({ type: "error", reason: problem });
 
+    // SYNC: which message does this phone have last?
+    //  - "Last-Event-ID" header: the browser's EventSource sends this BY ITSELF
+    //    when it reconnects after a drop (it remembers the last "id:" we sent).
+    //  - ?lastSeq=41 in the URL: the page can also ask explicitly.
+    const lastSeqText = req.headers["last-event-id"] ?? req.query.lastSeq;
+    const lastSeq = lastSeqText === undefined ? undefined : Number(lastSeqText);
+    if (lastSeq !== undefined && !isSeq(lastSeq)) {
+      return res.status(400).json({ type: "error", reason: "lastSeq must be a whole number >= 0" });
+    }
+
     // These headers tell the browser: "this response never ends, it's a stream".
     res.writeHead(200, {
       "Content-Type": "text/event-stream",
@@ -43,14 +54,24 @@ function registerHttpApi(app) {
 
     // To the router, an HTTP user looks exactly like a WebSocket user:
     // an object with a username and a send() function.
+    // Chat messages also get an "id:" line = their seq, so the browser
+    // remembers the last one it received (used for automatic sync above).
     const client = {
       protocol: "http",
       username,
-      send: (msg) => res.write(`data: ${JSON.stringify(msg)}\n\n`),
+      send: (msg) => {
+        const idLine = msg.seq ? `id: ${msg.seq}\n` : "";
+        res.write(`${idLine}data: ${JSON.stringify(msg)}\n\n`);
+      },
     };
     router.addClient(client); // also tells everyone the new online list
     metrics.connectionOpened("http");
     console.log(`[HTTP] ${username} joined (SSE stream)`);
+
+    // Send everything this phone missed while it was offline.
+    if (lastSeq !== undefined) {
+      for (const missed of store.since(lastSeq, username)) client.send(missed);
+    }
 
     // Lines starting with ":" are SSE comments: the browser ignores them, but
     // they stop phones/routers from closing a stream that looks idle.
@@ -79,8 +100,13 @@ function registerHttpApi(app) {
     const problem = validateMessage(msg, sender);
     if (problem) return res.status(400).json({ type: "error", reason: problem });
 
-    router.deliver(msg); // the receiver gets it via WebSocket OR their SSE stream
-    res.json({ ok: true });
+    // Give it a number; detect if we already have it (phone retried).
+    const { seq, duplicate } = store.accept(msg);
+    if (!duplicate) router.deliver(msg); // receiver gets it via WebSocket OR SSE
+
+    // ACK: the HTTP reply itself is the "got it" receipt (also for duplicates,
+    // so the phone stops retrying).
+    res.json({ type: "ack", id: msg.id, seq });
   });
 
   // If the POST body is not valid JSON, reply in our normal error format

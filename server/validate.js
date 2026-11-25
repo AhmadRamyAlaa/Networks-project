@@ -15,8 +15,13 @@ function isText(value) {
   return typeof value === "string" && value.trim().length > 0;
 }
 
+/** true if value is a whole number 0, 1, 2 ... (a message sequence number) */
+function isSeq(value) {
+  return Number.isInteger(value) && value >= 0;
+}
+
 /**
- * @param msg       the decoded JSON message
+ * @param msg      the decoded JSON message
  * @param username  who this connection logged in as (null if no hello yet)
  */
 function validateMessage(msg, username) {
@@ -26,6 +31,10 @@ function validateMessage(msg, username) {
   if (msg.type === "hello") {
     if (!isText(msg.from)) return "hello needs a 'from' name";
     if (msg.from.length > MAX_NAME) return `name too long (max ${MAX_NAME})`;
+    // Optional: the last message number this phone already has (for sync).
+    if (msg.lastSeq !== undefined && !isSeq(msg.lastSeq)) {
+      return "lastSeq must be a whole number >= 0";
+    }
     return null; // OK
   }
 
@@ -43,4 +52,4 @@ function validateMessage(msg, username) {
   return `unknown type: ${msg.type}`;
 }
 
-module.exports = { validateMessage };
+module.exports = { validateMessage, isSeq };
