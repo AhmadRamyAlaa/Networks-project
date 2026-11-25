@@ -13,17 +13,24 @@ const clients = new Set();
 
 function addClient(client) {
   clients.add(client);
+  broadcastPresence(); // tell everyone someone joined
 }
 
 function removeClient(client) {
   clients.delete(client);
+  broadcastPresence(); // tell everyone someone left
+}
+
+/** Send the list of online usernames to every connected client. */
+function broadcastPresence() {
+  const msg = { type: "presence", online: onlineUsers() };
+  for (const client of clients) client.send(msg);
 }
 
 /**
  * Deliver a chat message.
  * For now: everyone receives every message (one public room).
  *
- * TODO (Member 1): if msg.to is a username, send only to that user + the sender.
  * TODO (Member 4): if msg.to starts with "group:", send to the group's members.
  * TODO (Member 2): give each message a sequence number (seq) and save it, so
  *                  phones that were offline can sync later.
@@ -44,8 +51,10 @@ function deliver(msg) {
   }
 }
 
+/** Usernames of everyone online, without duplicates (same user in 2 tabs = 1 name). */
 function onlineUsers() {
-  return [...clients].map((c) => c.username);
+  const names = [...clients].map((c) => c.username).filter(Boolean);
+  return [...new Set(names)];
 }
 
 module.exports = { addClient, removeClient, deliver, onlineUsers };
