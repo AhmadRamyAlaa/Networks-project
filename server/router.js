@@ -28,23 +28,23 @@ function broadcastPresence() {
 }
 
 /**
- * Deliver a chat message.
- * For now: everyone receives every message (one public room).
+ * May this user see this message?  (one rule, used for live delivery AND for sync)
  *
- * TODO (Member 4): if msg.to starts with "group:", send to the group's members.
- * TODO (Member 2): give each message a sequence number (seq) and save it, so
- *                  phones that were offline can sync later.
+ * TODO (Member 4): if msg.to starts with "group:", check group membership here.
  */
+function isFor(msg, username) {
+  const isForEveryone = msg.to === "all";         // public message
+  const isReceiver    = username === msg.to;      // the person it was sent to
+  const isSender      = username === msg.from;    // sender sees their own message
+  return isForEveryone || isReceiver || isSender;
+}
+
+/** Deliver a chat message to every connected client allowed to see it. */
 function deliver(msg) {
   msg.serverTime = Date.now(); // when the server received it (useful for latency)
 
   for (const client of clients) {
-    // Decide if this client should receive the message:
-    const isForEveryone = msg.to === "all";            // public message
-    const isReceiver    = client.username === msg.to;  // the person it was sent to
-    const isSender      = client.username === msg.from; // sender sees their own message
-
-    if (isForEveryone || isReceiver || isSender) {
+    if (isFor(msg, client.username)) {
       client.send(msg);
       metrics.messageSent();
     }
@@ -57,4 +57,4 @@ function onlineUsers() {
   return [...new Set(names)];
 }
 
-module.exports = { addClient, removeClient, deliver, onlineUsers };
+module.exports = { addClient, removeClient, deliver, onlineUsers, isFor };

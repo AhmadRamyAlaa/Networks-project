@@ -12,6 +12,7 @@ const { WebSocketServer } = require("ws");
 const router = require("./router");
 const metrics = require("./metrics");
 const { validateMessage } = require("./validate");
+const store = require("./store");
 
 function startWebSocket(httpServer) {
   // Attach to the existing HTTP server, so WebSocket uses the same port (3000).
@@ -62,8 +63,21 @@ function startWebSocket(httpServer) {
         client.username = msg.from;
         router.addClient(client);
         console.log(`[WS] ${client.username} joined`);
+
+        // SYNC: if the phone says which message it has last, send everything
+        // it missed while offline (no refresh needed).
+        if (msg.lastSeq !== undefined) {
+          for (const missed of store.since(msg.lastSeq, client.username)) client.send(missed);
+        }
       } else if (msg.type === "chat") {
-        router.deliver(msg);
+        // Give it a number; detect if we already have it (phone retried).
+        const { seq, duplicate } = store.accept(msg);
+
+        // ACK: "got it" receipt, sent even for duplicates, so the phone
+        // stops retrying (its first ACK was probably lost).
+        client.send({ type: "ack", id: msg.id, seq });
+
+        if (!duplicate) router.deliver(msg); // never deliver the same message twice
       }
     });
 
