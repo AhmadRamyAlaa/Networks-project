@@ -34,9 +34,11 @@ function startWebSocket(httpServer) {
     };
 
     // Heartbeat: this phone is alive now. Every "pong" answer marks it alive again.
+    // The time from our ping to its pong = the network round-trip time (latency).
     socket.isAlive = true;
     socket.on("pong", () => {
       socket.isAlive = true;
+      if (socket.pingSentAt) metrics.recordLatency(Date.now() - socket.pingSentAt);
     });
 
     socket.on("message", (data) => {
@@ -92,10 +94,15 @@ function startWebSocket(httpServer) {
     socket.on("error", (err) => console.log(`[WS] socket error: ${err.message}`));
   });
 
-  // Heartbeat: every 30 seconds, ping every phone.
-  // If a phone did NOT answer the previous ping, it vanished (Wi-Fi lost,
-  // battery died...) without closing properly, so we drop it.
-  const HEARTBEAT_MS = 30000;
+  // Heartbeat: every 5 seconds, for every phone:
+  //  1. a WebSocket "ping" frame (the browser answers "pong" by itself).
+  //     No answer since the previous ping = the phone vanished (airplane mode,
+  //     Wi-Fi lost, battery died) without closing properly, so we drop it.
+  //     -> a dead phone disappears from the connection count within 5-10 s.
+  //  2. a tiny {"type":"heartbeat"} message. The PAGE expects one every few
+  //     seconds; if they stop, it knows its connection silently died and
+  //     reconnects by itself (and then gets the messages it missed).
+  const HEARTBEAT_MS = 5000;
   const timer = setInterval(() => {
     for (const socket of wss.clients) {
       if (!socket.isAlive) {
@@ -104,7 +111,9 @@ function startWebSocket(httpServer) {
         continue;
       }
       socket.isAlive = false; // must answer with "pong" before the next check
+      socket.pingSentAt = Date.now();
       socket.ping();
+      if (socket.readyState === socket.OPEN) socket.send(JSON.stringify({ type: "heartbeat" }));
     }
   }, HEARTBEAT_MS);
 

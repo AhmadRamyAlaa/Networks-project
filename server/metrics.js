@@ -31,6 +31,15 @@ function messageSent() {
   stats.messagesSent++;
 }
 
+// Round-trip times (ms) measured by the WebSocket heartbeat (ping -> pong).
+// We keep the last 50 and show their average.
+const latencies = [];
+
+function recordLatency(ms) {
+  latencies.push(ms);
+  if (latencies.length > 50) latencies.shift();
+}
+
 function snapshot() {
   const uptimeSec = (Date.now() - startedAt) / 1000;
   return {
@@ -38,9 +47,12 @@ function snapshot() {
     ...stats,
     // average messages per second since the server started
     messagesPerSec: +(stats.messagesReceived / uptimeSec).toFixed(2),
+    // average network round-trip time to the phones (null until measured)
+    avgLatencyMs: latencies.length
+      ? +(latencies.reduce((a, b) => a + b, 0) / latencies.length).toFixed(1)
+      : null,
   };
-  // TODO (Member 4): rate over the LAST few seconds, average latency, and a
-  //                  nice live HTML dashboard page.
+  // TODO (Member 4): rate over the LAST few seconds and a live HTML dashboard page.
 }
 
-module.exports = { connectionOpened, connectionClosed, messageReceived, messageSent, snapshot };
+module.exports = { connectionOpened, connectionClosed, messageReceived, messageSent, recordLatency, snapshot };
