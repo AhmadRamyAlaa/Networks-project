@@ -11,15 +11,35 @@
  * validation rules (validate.js) and the SAME router, so a WebSocket user
  * and an HTTP user can chat with each other.
  */
-//newwwww
+
 const router = require("./router");
 const metrics = require("./metrics");
 const { validateMessage, isSeq } = require("./validate");
 const store = require("./store");
 
-const KEEP_ALIVE_MS = 25000; // send a tiny comment every 25s so the stream stays open
+const crypto = require("crypto");
+
+const HEARTBEAT_MS = 3000; // send {"type":"heartbeat"} to every stream every 3 s
+const TIMEOUT_MS = 8000;   // a page that hasn't answered for 8 s is gone -> drop its stream
+
+// Open streams by id: { username, lastSeen, heartbeat(), drop() }
+const streams = new Map();
 
 function registerHttpApi(app) {
+  // Heartbeats to every open stream, and drop the ones whose page went silent.
+  setInterval(() => {
+    for (const stream of streams.values()) stream.heartbeat();
+  }, HEARTBEAT_MS);
+  setInterval(() => {
+    const now = Date.now();
+    for (const stream of streams.values()) {
+      if (now - stream.lastSeen > TIMEOUT_MS) {
+        console.log(`[HTTP] ${stream.username} stopped answering, dropping stream`);
+        stream.drop();
+      }
+    }
+  }, 1000);
+
   // Simple test endpoint: open http://<laptop-ip>:3000/api/ping in a browser.
   app.get("/api/ping", (req, res) => res.json({ ok: true, time: Date.now() }));
 
@@ -51,6 +71,7 @@ function registerHttpApi(app) {
       "Cache-Control": "no-cache",
       Connection: "keep-alive",
     });
+    res.write("retry: 1000\n\n"); // if the stream drops, the browser reconnects after 1 s
 
     // To the router, an HTTP user looks exactly like a WebSocket user:
     // an object with a username and a send() function.
@@ -73,17 +94,47 @@ function registerHttpApi(app) {
       for (const missed of store.since(lastSeq, username)) client.send(missed);
     }
 
-    // Lines starting with ":" are SSE comments: the browser ignores them, but
-    // they stop phones/routers from closing a stream that looks idle.
-    const keepAlive = setInterval(() => res.write(": keep-alive\n\n"), KEEP_ALIVE_MS);
-
-    // Phone closed the page or lost the connection: clean up ONLY this user.
-    req.on("close", () => {
-      clearInterval(keepAlive);
+    // HEARTBEAT: this stream gets a random id. Every 3 s the server sends
+    // {"type":"heartbeat"} and the page answers with POST /api/heartbeat.
+    // If the page stays silent for 8 s (airplane mode, Wi-Fi lost ...), we drop
+    // the stream, so it leaves the connection count within about 10 s.
+    const streamId = crypto.randomBytes(8).toString("hex");
+    let closed = false;
+    const cleanup = () => {
+      if (closed) return; // can be called twice: by drop() and by the "close" event
+      closed = true;
+      streams.delete(streamId);
       router.removeClient(client);
       metrics.connectionClosed("http");
       console.log(`[HTTP] ${username} disconnected`);
+    };
+    streams.set(streamId, {
+      username,
+      lastSeen: Date.now(),
+      heartbeat: () => client.send({ type: "heartbeat", t: Date.now() }),
+      drop: () => {
+        cleanup();
+        res.destroy();
+      },
     });
+    client.send({ type: "welcome", streamId }); // tell the page its stream id
+
+    // Phone closed the page or lost the connection: clean up ONLY this user.
+    req.on("close", cleanup);
+  });
+
+  // ---------------------------------------------------------------------------
+  // HEARTBEAT ANSWER — POST /api/heartbeat   { streamId, t }
+  // The page says "my stream is still alive". t = time of the heartbeat we sent,
+  // so now - t = the round-trip time over HTTP (for the latency metric).
+  // ---------------------------------------------------------------------------
+  app.post("/api/heartbeat", (req, res) => {
+    const { streamId, t } = req.body || {};
+    const stream = streams.get(streamId);
+    if (!stream) return res.status(404).json({ type: "error", reason: "unknown stream" });
+    stream.lastSeen = Date.now();
+    if (typeof t === "number") metrics.recordLatency(Date.now() - t);
+    res.json({ ok: true });
   });
 
   // ---------------------------------------------------------------------------
