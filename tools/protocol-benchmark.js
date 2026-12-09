@@ -10,6 +10,7 @@
  *   node tools/protocol-benchmark.js 192.168.1.7:3000 100  -> another laptop over Wi-Fi
  *
  * Run it from a SECOND laptop over Wi-Fi for realistic numbers for the report.
+ * (It registers a test user "benchNNNN" because the server requires a login.)
  */
 
 const http = require("http");
@@ -19,6 +20,7 @@ const HOST = process.argv[2] || "localhost:3000";
 const COUNT = Number(process.argv[3]) || 50;
 const USER = "bench" + Math.floor(Math.random() * 10000); // unique test user name
 
+let TOKEN = ""; // login token, filled in by registerTestUser()
 let counter = 0;
 const newId = () => `${USER}-${Date.now()}-${counter++}`;
 const chat = () => ({ type: "chat", id: newId(), from: USER, to: USER, body: "benchmark" });
@@ -53,7 +55,7 @@ function benchWebSocket() {
 
     socket.on("error", reject);
     socket.on("open", () => {
-      socket.send(JSON.stringify({ type: "hello", from: USER }));
+      socket.send(JSON.stringify({ type: "hello", token: TOKEN }));
       setTimeout(sendNext, 200); // give the server a moment to register us
     });
     socket.on("message", (data) => {
@@ -73,7 +75,8 @@ function postMessage(msg) {
     const [hostname, port] = HOST.split(":");
     const req = http.request(
       { hostname, port, path: "/api/messages", method: "POST",
-        headers: { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body) } },
+        headers: { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body),
+                   Authorization: `Bearer ${TOKEN}` } },
       (res) => { res.resume(); res.on("end", resolve); }
     );
     req.on("error", reject);
@@ -84,7 +87,7 @@ function postMessage(msg) {
 async function benchHttp() {
   // HTTP users must have a stream open to be "online" (see http-api.js).
   const stream = await new Promise((resolve, reject) => {
-    http.get(`http://${HOST}/api/stream?user=${USER}`, resolve).on("error", reject);
+    http.get(`http://${HOST}/api/stream?token=${TOKEN}`, resolve).on("error", reject);
   });
   stream.resume(); // read and ignore the incoming events
   await new Promise((r) => setTimeout(r, 200));
@@ -99,8 +102,19 @@ async function benchHttp() {
   return summary("HTTP (POST)", times);
 }
 
+/** The server needs a logged-in user: register a fresh test user and keep its token. */
+async function registerTestUser() {
+  const res = await fetch(`http://${HOST}/api/register`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username: USER, password: "benchmark" }),
+  });
+  TOKEN = (await res.json()).token;
+}
+
 (async () => {
   console.log(`Benchmark: ${COUNT} messages per protocol -> server ${HOST}\n`);
+  await registerTestUser();
   const results = [await benchWebSocket(), await benchHttp()];
   console.table(results);
   const [ws, httpRes] = results.map((r) => r["avg ms"]);

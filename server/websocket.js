@@ -13,6 +13,7 @@ const router = require("./router");
 const metrics = require("./metrics");
 const { validateMessage } = require("./validate");
 const store = require("./store");
+const db = require("./db");
 
 function startWebSocket(httpServer) {
   // Attach to the existing HTTP server, so WebSocket uses the same port (3000).
@@ -62,7 +63,13 @@ function startWebSocket(httpServer) {
 
       // 3. Handle the message according to its "type".
       if (msg.type === "hello") {
-        client.username = msg.from;
+        // Who is this? Look up the login token in the database.
+        const username = db.userForToken(msg.token);
+        if (!username) {
+          client.send({ type: "error", reason: "not logged in" });
+          return;
+        }
+        client.username = username;
         router.addClient(client);
         console.log(`[WS] ${client.username} joined`);
 

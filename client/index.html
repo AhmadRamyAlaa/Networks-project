@@ -2,6 +2,11 @@
 <!--
   client/index.html — the chat page the phones open.
   Owner: Member 3
+
+  Three screens (only one is visible at a time on a phone):
+    1. login-screen : log in or register, choose the protocol
+    2. list-screen  : "Everyone" room + groups + one row per person
+    3. chat-screen  : the messages of ONE conversation
 -->
 <html lang="en">
 <head>
@@ -12,26 +17,67 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <!-- Screen 1: choose a name -->
-  <section id="login-screen">
-    <h1>CSEN 503 Chat</h1>
-    <input id="name-input" placeholder="Your name" autocomplete="off">
-    <button id="join-btn">Join</button>
+  <!-- Screen 1: join -->
+  <section id="login-screen" class="screen">
+    <div class="login-card">
+      <h1>CSEN 503 Chat</h1>
+      <input id="name-input" placeholder="Username" autocomplete="username" maxlength="30">
+      <input id="password-input" type="password" placeholder="Password" autocomplete="current-password" maxlength="100">
+      <fieldset class="protocol-choice">
+        <legend>Protocol</legend>
+        <label><input type="radio" name="protocol" value="ws" checked> WebSocket</label>
+        <label><input type="radio" name="protocol" value="http"> HTTP + SSE</label>
+      </fieldset>
+      <div class="row">
+        <button id="join-btn" class="primary">Log in</button>
+        <button id="register-btn" class="secondary">Register</button>
+      </div>
+      <p id="login-error" class="error"></p>
+    </div>
   </section>
 
-  <!-- Screen 2: the chat -->
-  <section id="chat-screen" hidden>
-    <header>
-      <span id="me"></span>
-      <span id="status">connecting…</span>
+  <!-- Screen 2: list of conversations -->
+  <section id="list-screen" class="screen" hidden>
+    <header class="topbar">
+      <div class="title">
+        <strong id="me"></strong>
+        <small id="status">connecting…</small>
+      </div>
+      <button id="protocol-btn" class="pill" title="Switch protocol">WS</button>
+      <button id="logout-btn" class="pill" title="Log out">Log out</button>
+    </header>
+    <button id="new-group-btn" class="new-group">+ New group</button>
+    <!-- Hidden until "+ New group" is pressed -->
+    <form id="new-group-form" hidden>
+      <input id="group-name-input" placeholder="Group name" autocomplete="off" maxlength="30">
+      <input id="group-members-input" placeholder="Members, e.g. omar, sara" autocomplete="off">
+      <div class="row">
+        <button class="primary">Create</button>
+        <button type="button" id="cancel-group-btn" class="secondary">Cancel</button>
+      </div>
+      <p id="group-error" class="error"></p>
+    </form>
+    <ul id="chat-list"></ul>
+  </section>
+
+  <!-- Screen 3: one conversation -->
+  <section id="chat-screen" class="screen" hidden>
+    <header class="topbar">
+      <button id="back-btn" class="icon-btn" aria-label="Back">‹</button>
+      <div class="title">
+        <strong id="chat-title"></strong>
+        <small id="chat-subtitle"></small>
+      </div>
     </header>
     <div id="log"></div>
     <form id="send-form">
-      <input id="msg-input" placeholder="Message" autocomplete="off">
-      <button>Send</button>
+      <!-- textarea (not input) so messages can have several lines -->
+      <textarea id="msg-input" rows="1" placeholder="Message" maxlength="1000"></textarea>
+      <button class="primary">Send</button>
     </form>
   </section>
 
+  <script src="transport.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

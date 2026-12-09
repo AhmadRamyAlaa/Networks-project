@@ -5,7 +5,8 @@
  *   1. Serves the chat web page (client/ folder) to the phones over HTTP.
  *   2. Starts Protocol A (WebSocket) on the same port.
  *   3. Starts Protocol B (HTTP API) on the same port.
- *   4. Exposes /metrics so we can monitor the server.
+ *   4. Accounts + groups API (register, login, groups).
+ *   5. Exposes /metrics (JSON) and /dashboard.html (live page) for monitoring.
  *
  * Run with:  npm start
  */
@@ -17,7 +18,10 @@ const express = require("express");
 
 const { startWebSocket } = require("./websocket");
 const { registerHttpApi } = require("./http-api");
+const { registerAuthApi } = require("./auth-api");
 const metrics = require("./metrics");
+const router = require("./router");
+const db = require("./db");
 
 const PORT = 3000;
 
@@ -27,11 +31,21 @@ app.use(express.json()); // lets the HTTP API read JSON bodies
 // Send the files in client/ (index.html, app.js, style.css) to any browser that asks.
 app.use(express.static(path.join(__dirname, "..", "client")));
 
+// Accounts + groups (owned by Member 4).
+registerAuthApi(app);
+
 // Protocol B: HTTP endpoints (owned by Member 2).
 registerHttpApi(app);
 
-// Monitoring endpoint (owned by Member 4): open http://<laptop-ip>:3000/metrics
-app.get("/metrics", (req, res) => res.json(metrics.snapshot()));
+// Monitoring (owned by Member 4): JSON at /metrics, live page at /dashboard.html
+app.get("/metrics", (req, res) => {
+  res.json({
+    ...metrics.snapshot(),
+    onlineUsers: router.onlineUsers(),
+    registeredUsers: db.allUsers().length,
+    storedMessages: db.messageCount(),
+  });
+});
 
 // One HTTP server is shared by Express AND the WebSocket server (same port 3000).
 const server = http.createServer(app);

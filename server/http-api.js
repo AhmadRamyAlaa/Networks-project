@@ -16,6 +16,8 @@ const router = require("./router");
 const metrics = require("./metrics");
 const { validateMessage, isSeq } = require("./validate");
 const store = require("./store");
+const db = require("./db");
+const { userFromRequest } = require("./auth-api");
 
 const crypto = require("crypto");
 
@@ -44,16 +46,15 @@ function registerHttpApi(app) {
   app.get("/api/ping", (req, res) => res.json({ ok: true, time: Date.now() }));
 
   // ---------------------------------------------------------------------------
-  // RECEIVING — GET /api/stream?user=reem   (Server-Sent Events)
+  // RECEIVING — GET /api/stream?token=<login token>   (Server-Sent Events)
   // The phone opens this once and keeps it open. Every message for this user
   // is written into the open response as:   data: {...json...}\n\n
+  // (EventSource can't send headers, so the token goes in the URL here.)
   // ---------------------------------------------------------------------------
   app.get("/api/stream", (req, res) => {
-    const username = req.query.user;
-
-    // Same rules as a WebSocket "hello": a name is required.
-    const problem = validateMessage({ type: "hello", from: username }, null);
-    if (problem) return res.status(400).json({ type: "error", reason: problem });
+    // Who is this? Look up the login token in the database (same as WebSocket "hello").
+    const username = db.userForToken(req.query.token);
+    if (!username) return res.status(401).json({ type: "error", reason: "not logged in" });
 
     // SYNC: which message does this phone have last?
     //  - "Last-Event-ID" header: the browser's EventSource sends this BY ITSELF
@@ -145,8 +146,8 @@ function registerHttpApi(app) {
     metrics.messageReceived(Buffer.byteLength(JSON.stringify(msg || {})));
 
     // HTTP requests are separate: no open connection remembers who you are.
-    // So we only accept messages from a user who currently has a stream open.
-    const sender = msg && router.onlineUsers().includes(msg.from) ? msg.from : null;
+    // So every POST carries the login token:  Authorization: Bearer <token>
+    const sender = userFromRequest(req);
 
     const problem = validateMessage(msg, sender);
     if (problem) return res.status(400).json({ type: "error", reason: problem });

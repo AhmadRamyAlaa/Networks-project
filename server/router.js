@@ -7,6 +7,7 @@
  */
 
 const metrics = require("./metrics");
+const db = require("./db");
 
 // All currently connected clients.
 const clients = new Set();
@@ -29,25 +30,33 @@ function broadcastPresence() {
 
 /**
  * May this user see this message?  (one rule, used for live delivery AND for sync)
- *
- * TODO (Member 4): if msg.to starts with "group:", check group membership here.
+ *   to = "all"           -> everyone
+ *   to = "group:<name>"  -> only the group's members
+ *   to = "<username>"    -> only that person (+ the sender)
  */
 function isFor(msg, username) {
-  const isForEveryone = msg.to === "all";         // public message
-  const isReceiver    = username === msg.to;      // the person it was sent to
-  const isSender      = username === msg.from;    // sender sees their own message
-  return isForEveryone || isReceiver || isSender;
+  if (msg.to === "all") return true;
+  if (msg.to.startsWith("group:")) return db.isMember(msg.to.slice("group:".length), username);
+  return username === msg.to || username === msg.from;
 }
 
 /** Deliver a chat message to every connected client allowed to see it. */
 function deliver(msg) {
-  msg.serverTime = Date.now(); // when the server received it (useful for latency)
+  if (!msg.serverTime) msg.serverTime = Date.now(); // when the server received it
+  const bytes = Buffer.byteLength(JSON.stringify(msg));
 
   for (const client of clients) {
     if (isFor(msg, client.username)) {
       client.send(msg);
-      metrics.messageSent();
+      metrics.messageSent(bytes);
     }
+  }
+}
+
+/** Send a message to specific users (all their open connections), e.g. "you were added to a group". */
+function sendToUsers(usernames, msg) {
+  for (const client of clients) {
+    if (usernames.includes(client.username)) client.send(msg);
   }
 }
 
@@ -57,4 +66,4 @@ function onlineUsers() {
   return [...new Set(names)];
 }
 
-module.exports = { addClient, removeClient, deliver, onlineUsers, isFor };
+module.exports = { addClient, removeClient, deliver, sendToUsers, onlineUsers, isFor };
