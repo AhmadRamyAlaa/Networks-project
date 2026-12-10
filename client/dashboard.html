@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<!--
+  client/dashboard.html — live server metrics, for monitoring and debugging.
+  Owner: Member 4
+
+  Open on the laptop: http://localhost:3000/dashboard.html
+  Every second it reads GET /metrics (JSON) and redraws the numbers + chart.
+-->
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Server Dashboard</title>
+  <style>
+    :root { --brand: #0b5d52; --in: #12806f; --out: #e67e22; --bg: #eef1f0; --card: #fff; --muted: #6b7471; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: #1b1f1e; }
+    header { background: var(--brand); color: white; padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; }
+    header h1 { margin: 0; font-size: 18px; }
+    #updated { font-size: 12px; opacity: 0.85; }
+    main { padding: 16px; max-width: 1000px; margin: 0 auto; display: grid; gap: 16px; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+    .card { background: var(--card); border-radius: 12px; padding: 12px 14px; box-shadow: 0 1px 3px rgba(0,0,0,0.06); }
+    .card small { color: var(--muted); display: block; }
+    .card b { font-size: 26px; }
+    .panel { background: var(--card); border-radius: 12px; padding: 14px; box-shadow: 0 1px 3px rgba(0,0,0,0.06); }
+    .panel h2 { font-size: 15px; margin: 0 0 10px; }
+    #chart { display: flex; align-items: flex-end; gap: 2px; height: 140px; border-bottom: 1px solid #dde3e1; }
+    .bar { flex: 1; display: flex; flex-direction: column-reverse; min-width: 2px; }
+    .bar .in { background: var(--in); }
+    .bar .out { background: var(--out); }
+    .legend { font-size: 13px; color: var(--muted); margin-top: 6px; }
+    .legend i { display: inline-block; width: 10px; height: 10px; margin: 0 4px 0 12px; border-radius: 2px; }
+    #users { display: flex; flex-wrap: wrap; gap: 6px; }
+    .user { background: #e3f3ee; color: var(--brand); border-radius: 999px; padding: 4px 10px; font-size: 14px; }
+    .offline { color: #c0392b; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Server Dashboard</h1>
+    <span id="updated">connecting…</span>
+  </header>
+  <main>
+    <div class="cards">
+      <div class="card"><small>WebSocket connections</small><b id="ws">–</b></div>
+      <div class="card"><small>HTTP (SSE) connections</small><b id="http">–</b></div>
+      <div class="card"><small>Messages in / sec</small><b id="in-rate">–</b></div>
+      <div class="card"><small>Messages out / sec</small><b id="out-rate">–</b></div>
+      <div class="card"><small>Bytes in / sec</small><b id="bytes-in">–</b></div>
+      <div class="card"><small>Bytes out / sec</small><b id="bytes-out">–</b></div>
+      <div class="card"><small>Stored messages</small><b id="stored">–</b></div>
+      <div class="card"><small>Registered users</small><b id="registered">–</b></div>
+      <div class="card"><small>Avg latency (round trip)</small><b id="latency">–</b></div>
+      <div class="card"><small>Uptime</small><b id="uptime">–</b></div>
+    </div>
+
+    <div class="panel">
+      <h2>Traffic — last 60 seconds</h2>
+      <div id="chart"></div>
+      <div class="legend"><i style="background: var(--in)"></i>received <i style="background: var(--out)"></i>sent to phones</div>
+    </div>
+
+    <div class="panel">
+      <h2>Online now</h2>
+      <div id="users"></div>
+    </div>
+  </main>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+
+    function formatUptime(sec) {
+      const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+      return h ? `${h}h ${m}m` : m ? `${m}m ${s}s` : `${s}s`;
+    }
+
+    function draw(m) {
+      $("ws").textContent = m.activeConnections.ws;
+      $("http").textContent = m.activeConnections.http;
+      $("in-rate").textContent = m.rates.receivedPerSec;
+      $("out-rate").textContent = m.rates.sentPerSec;
+      $("bytes-in").textContent = m.rates.bytesInPerSec;
+      $("bytes-out").textContent = m.rates.bytesOutPerSec;
+      $("stored").textContent = m.storedMessages;
+      $("registered").textContent = m.registeredUsers;
+      $("uptime").textContent = formatUptime(m.uptimeSec);
+      $("latency").textContent = m.avgLatencyMs === null ? "–" : m.avgLatencyMs + " ms";
+
+      // Bar chart: one bar per second, height relative to the busiest second.
+      const max = Math.max(1, ...m.history.map((h) => h.received + h.sent));
+      $("chart").innerHTML = m.history.map((h) => `
+        <div class="bar" title="${h.received} in, ${h.sent} out">
+          <div class="in" style="height:${(h.received / max) * 140}px"></div>
+          <div class="out" style="height:${(h.sent / max) * 140}px"></div>
+        </div>`).join("");
+
+      // Online users (textContent so names can't inject HTML).
+      $("users").innerHTML = "";
+      for (const name of m.onlineUsers) {
+        const span = document.createElement("span");
+        span.className = "user";
+        span.textContent = name;
+        $("users").appendChild(span);
+      }
+      if (!m.onlineUsers.length) $("users").textContent = "nobody";
+    }
+
+    async function refresh() {
+      try {
+        const res = await fetch("/metrics");
+        draw(await res.json());
+        $("updated").textContent = "updated " + new Date().toLocaleTimeString();
+        $("updated").classList.remove("offline");
+      } catch {
+        $("updated").textContent = "server not reachable";
+        $("updated").classList.add("offline");
+      }
+    }
+    refresh();
+    setInterval(refresh, 1000); // live: refresh every second
+  </script>
+</body>
+</html>
