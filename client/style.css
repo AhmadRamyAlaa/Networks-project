@@ -80,6 +80,21 @@ body {
 .sender { font-size: 12px; font-weight: 600; color: var(--brand-light); }
 .meta { align-self: flex-end; font-size: 11px; color: var(--muted); margin-top: 2px; }
 
+/* Line between days: "Today", "Yesterday", "Mon, 7 Dec 2026" */
+.day {
+  align-self: center; margin: 8px 0 4px; padding: 3px 12px; border-radius: 999px;
+  background: rgba(0, 0, 0, 0.06); color: var(--muted); font-size: 12px;
+}
+
+/* "↓ New messages": floats above the send box */
+#chat-screen { position: relative; }
+.jump {
+  position: absolute; left: 50%; bottom: 72px; transform: translateX(-50%);
+  background: var(--brand); color: white; border-radius: 999px;
+  padding: 7px 16px; font-size: 14px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+}
+.jump[hidden] { display: none; }
+
 /* ---------- Send box ---------- */
 #send-form { display: flex; align-items: flex-end; gap: 8px; padding: 8px; background: var(--card); border-top: 1px solid #e3e8e6; }
 #msg-input {

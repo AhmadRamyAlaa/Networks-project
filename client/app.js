@@ -297,7 +297,12 @@ function addMessage(msg, status) {
   chat.messages.push(msg);
   if (key !== state.openChat && msg.from !== state.me) chat.unread++;
   renderList();
-  if (key === state.openChat) renderLog();
+  if (key === state.openChat) {
+    const mine = msg.from === state.me;
+    const reading = !isAtBottom();   // the user scrolled up to read older messages
+    renderLog(mine);                 // my own message: always scroll down
+    if (reading && !mine) $("jump-btn").hidden = false;
+  }
 }
 
 function setMessageStatus(id, status) {
@@ -378,7 +383,7 @@ function openChat(key) {
   getChat(key).unread = 0;
   showScreen("chat-screen");
   renderChatHeader();
-  renderLog();
+  renderLog(true);
   $("msg-input").focus();
 }
 
@@ -400,11 +405,43 @@ function renderChatHeader() {
 
 const STATUS_ICON = { pending: "⏳", sent: "✓", failed: "❌" };
 
-/** Draw all messages of the open chat. */
-function renderLog() {
+/** Is the message list scrolled (almost) to the newest message? */
+function isAtBottom() {
   const log = $("log");
+  return log.scrollHeight - log.scrollTop - log.clientHeight < 60;
+}
+
+/** "Today", "Yesterday" or the date, for the line between days. */
+function formatDay(ms) {
+  const day = new Date(ms).toDateString();
+  if (day === new Date().toDateString()) return "Today";
+  if (day === new Date(Date.now() - 86400000).toDateString()) return "Yesterday";
+  return new Date(ms).toLocaleDateString([], { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+}
+
+/**
+ * Draw all messages of the open chat, with a date line where a new day starts.
+ * Scrolls to the newest message only if `toBottom` is true or the user was
+ * already at the bottom; otherwise it keeps the user's place (addMessage then
+ * shows the "↓ New messages" button).
+ */
+function renderLog(toBottom = false) {
+  const log = $("log");
+  const stayDown = toBottom || isAtBottom();
+  const oldScroll = log.scrollTop;
   log.innerHTML = "";
+  let lastDay = "";
   for (const msg of getChat(state.openChat).messages) {
+    const time = msg.sentAt || msg.serverTime;
+    const day = time ? new Date(time).toDateString() : lastDay;
+    if (day !== lastDay) {
+      const line = document.createElement("div");
+      line.className = "day";
+      line.textContent = formatDay(time);
+      log.appendChild(line);
+      lastDay = day;
+    }
+
     const mine = msg.from === state.me;
     const bubble = document.createElement("div");
     bubble.className = "msg " + (mine ? "mine" : "theirs");
@@ -427,8 +464,22 @@ function renderLog() {
     bubble.appendChild(meta);
     log.appendChild(bubble);
   }
-  log.scrollTop = log.scrollHeight; // scroll to the newest message
+  if (stayDown) {
+    log.scrollTop = log.scrollHeight; // scroll to the newest message
+    $("jump-btn").hidden = true;
+  } else {
+    log.scrollTop = oldScroll;        // keep the user's place
+  }
 }
+
+$("jump-btn").onclick = () => {
+  $("log").scrollTop = $("log").scrollHeight;
+  $("jump-btn").hidden = true;
+};
+// Scrolling down to the newest message by hand also hides the button.
+$("log").onscroll = () => {
+  if (isAtBottom()) $("jump-btn").hidden = true;
+};
 
 // ======================================================================
 // 7. Small helpers
