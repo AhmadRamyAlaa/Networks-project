@@ -7,7 +7,7 @@
  *   - Receiving: the phone keeps ONE HTTP response open (SSE) and the server
  *                writes each new message into it as it arrives.
  *
- * Both protocols use the SAME message format (docs/protocol.md), the SAME
+ * Both protocols use the SAME message format (docs/Design-Document.pdf), the SAME
  * validation rules (validate.js) and the SAME router, so a WebSocket user
  * and an HTTP user can chat with each other.
  */

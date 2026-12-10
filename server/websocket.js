@@ -5,7 +5,7 @@
  * A WebSocket is a TCP connection that stays OPEN, so the server can push
  * messages to the phone at any moment (no need for the phone to ask).
  *
- * Every message is a JSON text frame, see docs/protocol.md for the format.
+ * Every message is a JSON text frame, see the design document (docs/Design-Document.pdf) for the format.
  */
 
 const { WebSocketServer } = require("ws");
@@ -91,7 +91,7 @@ function startWebSocket(httpServer) {
     });
 
     // Phone closed the page / lost Wi-Fi: clean up ONLY this client.
-    // Other phones keep working (grading point: "gracefully handles closed sockets").
+    // Other phones keep working.
     socket.on("close", () => {
       console.log(`[WS] ${client.username || ip} disconnected`);
       router.removeClient(client);
@@ -101,15 +101,15 @@ function startWebSocket(httpServer) {
     socket.on("error", (err) => console.log(`[WS] socket error: ${err.message}`));
   });
 
-  // Heartbeat: every 5 seconds, for every phone:
+  // Heartbeat: every 4 seconds, for every phone:
   //  1. a WebSocket "ping" frame (the browser answers "pong" by itself).
   //     No answer since the previous ping = the phone vanished (airplane mode,
   //     Wi-Fi lost, battery died) without closing properly, so we drop it.
-  //     -> a dead phone disappears from the connection count within 5-10 s.
+  //     -> a dead phone disappears from the connection count within 4-8 s.
   //  2. a tiny {"type":"heartbeat"} message. The PAGE expects one every few
   //     seconds; if they stop, it knows its connection silently died and
   //     reconnects by itself (and then gets the messages it missed).
-  const HEARTBEAT_MS = 5000;
+  const HEARTBEAT_MS = 4000; // 2 missed checks = dropped within 8 s (rubric: about 10 s)
   const timer = setInterval(() => {
     for (const socket of wss.clients) {
       if (!socket.isAlive) {

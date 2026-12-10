@@ -117,6 +117,8 @@ function startTransport(protocol) {
     // Just (re)connected: send everything that is still waiting for an ACK.
     for (const entry of state.outbox.values()) entry.lastTry = 0;
     flushOutbox();
+    // We may have been added to a group while offline: reload our groups.
+    refreshGroups();
   };
   transport.onClose = () => setStatus("offline — reconnecting…");
   transport.onMessage = handleServerMessage;
@@ -241,6 +243,14 @@ setInterval(flushOutbox, 1000); // check the outbox every second
 // 4. Groups
 // ======================================================================
 
+/** Reload my groups from the server (e.g. I was added to one while offline). */
+async function refreshGroups() {
+  try {
+    for (const group of await api("/api/groups")) state.groups.set(group.name, group.members);
+    renderList();
+  } catch { /* offline: we'll try again on the next reconnect */ }
+}
+
 $("new-group-btn").onclick = () => {
   $("new-group-form").hidden = false;
   $("group-name-input").focus();
@@ -295,6 +305,8 @@ function addMessage(msg, status) {
   const key = chatKeyOf(msg);
   const chat = getChat(key);
   chat.messages.push(msg);
+  // A message from a group we don't know yet: fetch our groups so it shows in the list.
+  if (key.startsWith(GROUP) && !state.groups.has(displayName(key))) refreshGroups();
   if (key !== state.openChat && msg.from !== state.me) chat.unread++;
   renderList();
   if (key === state.openChat) {
@@ -370,7 +382,7 @@ function renderList() {
     li.querySelector("small").textContent = last
       ? `${last.from === state.me ? "You" : last.from}: ${last.body}`
       : key === EVERYONE ? "Public room"
-      : isGroup ? `Group · ${state.groups.get(displayName(key)).join(", ")}`
+      : isGroup ? `Group · ${(state.groups.get(displayName(key)) || []).join(", ")}`
       : isOnline ? "online" : "offline";
     list.appendChild(li);
   }

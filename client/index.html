@@ -77,7 +77,8 @@
     <button id="jump-btn" class="jump" hidden>↓ New messages</button>
     <form id="send-form">
       <!-- textarea (not input) so messages can have several lines -->
-      <textarea id="msg-input" rows="1" placeholder="Message" maxlength="1000"></textarea>
+      <!-- dir="auto": Arabic is typed right-to-left, shown the same way as in the bubbles -->
+      <textarea id="msg-input" dir="auto" rows="1" placeholder="Message" maxlength="1000"></textarea>
       <button class="primary">Send</button>
     </form>
   </section>
