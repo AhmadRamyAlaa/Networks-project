@@ -374,6 +374,14 @@ function renderList() {
       : isOnline ? "online" : "offline";
     list.appendChild(li);
   }
+  updateTitle();
+}
+
+/** Show the number of unread messages in the browser tab, e.g. "(3) CSEN 503 Chat". */
+function updateTitle() {
+  let unread = 0;
+  for (const chat of state.chats.values()) unread += chat.unread;
+  document.title = (unread ? `(${unread}) ` : "") + "CSEN 503 Chat";
 }
 
 $("search-input").oninput = renderList;
@@ -381,6 +389,7 @@ $("search-input").oninput = renderList;
 function openChat(key) {
   state.openChat = key;
   getChat(key).unread = 0;
+  updateTitle();
   showScreen("chat-screen");
   renderChatHeader();
   renderLog(true);

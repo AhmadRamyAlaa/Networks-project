@@ -121,3 +121,30 @@ button { font-size: 16px; border: none; border-radius: 10px; padding: 10px 16px;
 #new-group-form { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; background: #f6f9f8; border-bottom: 1px solid #e3e8e6; }
 #new-group-form[hidden] { display: none; }
 .avatar.group { background: #6c5ce7; }
+
+/* ---------- Dark mode: follows the phone's dark-mode setting ---------- */
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;   /* dark scrollbars and form controls */
+    --brand: #0f6b5e;
+    --brand-light: #1a9a85;
+    --bg: #0f1413;
+    --card: #1b2120;
+    --mine: #14463c;
+    --text: #e4e9e7;
+    --muted: #93a09c;
+  }
+  #chat-list li { border-bottom-color: #2a3230; }
+  #chat-list li:active { background: #232b29; }
+  .avatar.online::after { border-color: var(--card); }
+  input[type="text"], input[type="password"], input:not([type]), #search-input, #msg-input {
+    background: #232b29; color: var(--text); border-color: #36403d;
+  }
+  .protocol-choice { border-color: #36403d; }
+  #send-form { border-top-color: #2a3230; }
+  .secondary { background: #26302d; color: #7fd6c4; }
+  .new-group { color: #7fd6c4; border-bottom-color: #2a3230; }
+  #new-group-form { background: #161c1b; border-bottom-color: #2a3230; }
+  .day { background: rgba(255, 255, 255, 0.08); }
+  .error { color: #ff7b6b; }
+}
