@@ -315,13 +315,32 @@ function showScreen(id) {
   for (const screen of document.querySelectorAll(".screen")) screen.hidden = screen.id !== id;
 }
 
-/** The chat list: "Everyone", then my groups, then every other user. */
+/** Time of the newest message in a chat (0 if the chat is empty). */
+function lastActivity(key) {
+  const messages = getChat(key).messages;
+  const last = messages[messages.length - 1];
+  return last ? last.sentAt || last.serverTime || 0 : 0;
+}
+
+/**
+ * The chat list: "Everyone" always first, then the chats with messages
+ * (newest first), then the rest: my groups, then every other user (A–Z).
+ * The search box keeps only the chats whose name contains what was typed.
+ */
 function renderList() {
   const groups = [...state.groups.keys()].sort().map((name) => GROUP + name);
   const people = new Set([...state.users, ...state.online]);
   for (const key of state.chats.keys()) if (!isRoom(key)) people.add(key);
   people.delete(state.me);
-  const keys = [EVERYONE, ...groups, ...[...people].sort()];
+  const others = [...groups, ...[...people].sort()];
+  const active = others.filter((key) => lastActivity(key) > 0)
+    .sort((a, b) => lastActivity(b) - lastActivity(a));
+  const quiet = others.filter((key) => lastActivity(key) === 0);
+
+  const search = $("search-input").value.trim().toLowerCase();
+  const keys = [EVERYONE, ...active, ...quiet]
+    .filter((key) => displayName(key).toLowerCase().includes(search));
+  $("no-results").hidden = keys.length > 0;
 
   const list = $("chat-list");
   list.innerHTML = "";
@@ -351,6 +370,8 @@ function renderList() {
     list.appendChild(li);
   }
 }
+
+$("search-input").oninput = renderList;
 
 function openChat(key) {
   state.openChat = key;

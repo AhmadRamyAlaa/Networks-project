@@ -51,6 +51,12 @@ body {
 #chat-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; background: var(--card); flex: 1; }
 #chat-list li { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-bottom: 1px solid #edf0ef; cursor: pointer; }
 #chat-list li:active { background: #f3f6f5; }
+#search-input {
+  flex: none; margin: 8px 14px; padding: 9px 14px;
+  font-size: 16px; /* 16px stops iPhones from zooming in on focus */
+  border: 1px solid #ccd5d2; border-radius: 999px; background: #f3f6f5;
+}
+.empty { text-align: center; color: var(--muted); padding: 24px 14px; margin: 0; }
 .avatar {
   position: relative; flex: none; width: 42px; height: 42px; border-radius: 50%;
   display: grid; place-items: center; background: var(--brand-light); color: white; font-weight: 600;
